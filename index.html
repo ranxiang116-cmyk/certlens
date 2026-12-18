@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CertLens — 100% Offline SSL/TLS X.509 Certificate, PEM, CSR Decoder &amp; Key Matcher</title>
+  <meta name="description" content="Decode X.509 SSL/TLS certificates, PEM fullchains, and CSRs strictly inside your browser with zero uploads. Check SANs, expiration countdowns, chain order, weak signatures, and verify private key modulus match offline with WebCrypto." />
+  <meta name="keywords" content="offline ssl certificate decoder, local pem csr viewer, check private key matches cert offline, x509 asn1 decoder browser, tls chain order checker, ssl expiry auditor" />
+  <meta property="og:title" content="CertLens — Offline X.509 Certificate, CSR &amp; Private Key Matcher" />
+  <meta property="og:description" content="Inspect production TLS certificates, fullchains, CSRs, and verify private keys locally in your browser with zero server uploads." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://ranxiang116-cmyk.github.io/certlens/" />
+  <link rel="canonical" href="https://ranxiang116-cmyk.github.io/certlens/" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "CertLens",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Any (Web Browser & Node.js CLI)",
+    "url": "https://ranxiang116-cmyk.github.io/certlens/",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "description": "100% client-side X.509 PEM certificate, fullchain, and CSR decoder with expiry alerts, chain-order verification, local private key matching, and zero-dependency Node.js CLI."
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f17; --panel: #121826; --panel-2: #182032; --border: #253047;
+      --text: #e6edf7; --muted: #93a3be; --accent: #38bdf8;
+      --ok: #34d399; --warn: #fbbf24; --crit: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: var(--sans); color: var(--text); line-height: 1.5;
+      background: radial-gradient(circle at top right, rgba(56,189,248,0.09), transparent 44%), var(--bg);
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    header {
+      border-bottom: 1px solid var(--border); background: rgba(11,15,23,0.92);
+      backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 10;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+    .nav { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; gap: 14px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; }
+    .badge {
+      font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
+      border: 1px solid rgba(52,211,153,0.4); color: var(--ok); background: rgba(52,211,153,0.08);
+    }
+    .nav-links { display: flex; gap: 15px; align-items: center; font-size: 0.88rem; flex-wrap: wrap; }
+    .hero { padding: 24px 0 16px; }
+    .hero h1 { margin: 0 0 8px; font-size: 1.72rem; letter-spacing: -0.02em; }
+    .hero p { margin: 0; color: var(--muted); max-width: 860px; }
+    .grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; align-items: start; margin-top: 14px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+    .card-hd {
+      padding: 11px 14px; border-bottom: 1px solid var(--border); background: var(--panel-2);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      font-weight: 600; font-size: 0.92rem;
+    }
+    .card-bd { padding: 14px; }
+    textarea {
+      width: 100%; background: #090d14; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 11px; font-family: var(--mono); font-size: 0.8rem;
+      resize: vertical; outline: none; line-height: 1.45;
+    }
+    textarea:focus { border-color: var(--accent); }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: #1b2538; color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 6px 12px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.pri { background: linear-gradient(135deg, #0284c7, #4f46e5); border-color: transparent; color: #fff; }
+    .finding {
+      padding: 9px 12px; border-radius: 8px; margin-bottom: 8px; font-size: 0.85rem;
+      border-left: 3px solid var(--border); background: rgba(255,255,255,0.02);
+    }
+    .finding.CRITICAL { border-left-color: var(--crit); background: rgba(248,113,113,0.08); }
+    .finding.WARNING { border-left-color: var(--warn); background: rgba(251,191,36,0.08); }
+    .finding.OK { border-left-color: var(--ok); background: rgba(52,211,153,0.08); }
+    .finding.INFO { border-left-color: var(--accent); background: rgba(56,189,248,0.08); }
+    .sev { font-family: var(--mono); font-size: 0.74rem; font-weight: 700; margin-right: 8px; }
+    .CRITICAL .sev { color: var(--crit); }
+    .WARNING .sev { color: var(--warn); }
+    .OK .sev { color: var(--ok); }
+    .INFO .sev { color: var(--accent); }
+    .kv { display: grid; grid-template-columns: 150px 1fr; gap: 7px 12px; font-size: 0.84rem; }
+    @media (max-width: 600px) { .kv { grid-template-columns: 1fr; } }
+    .k { color: var(--muted); font-weight: 600; }
+    .v { font-family: var(--mono); word-break: break-all; }
+    .pill {
+      display: inline-block; font-family: var(--mono); font-size: 0.74rem; padding: 2px 7px;
+      border-radius: 6px; margin: 2px 4px 2px 0; background: rgba(56,189,248,0.12);
+      border: 1px solid rgba(56,189,248,0.28); color: #bae6fd;
+    }
+    .pill.ok { background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.35); color: #a7f3d0; }
+    .pill.warn { background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.35); color: #fde68a; }
+    .pill.crit { background: rgba(248,113,113,0.12); border-color: rgba(248,113,113,0.35); color: #fecaca; }
+    pre {
+      margin: 0; padding: 12px; background: #090d14; border: 1px solid var(--border);
+      border-radius: 8px; overflow-x: auto; font-family: var(--mono); font-size: 0.79rem; color: #cbd5e1;
+    }
+    .cert-box { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; background: rgba(9,13,20,0.55); }
+    .cert-title { font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    footer {
+      margin: 34px 0 28px; padding-top: 16px; border-top: 1px solid var(--border);
+      color: var(--muted); font-size: 0.84rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <div class="brand">
+        <span>🔍 CertLens</span>
+        <span class="badge">100% Offline · Zero Uploads</span>
+      </div>
+      <nav class="nav-links">
+        <a href="https://ranxiang116-cmyk.github.io/">All Tools</a>
+        <a href="https://ranxiang116-cmyk.github.io/specforge/">SpecForge</a>
+        <a href="https://ranxiang116-cmyk.github.io/envforge/">EnvForge</a>
+        <a href="https://ranxiang116-cmyk.github.io/cronpulse/">CronPulse</a>
+        <a href="https://ranxiang116-cmyk.github.io/jwtguard/">JWTGuard</a>
+        <a href="https://github.com/ranxiang116-cmyk/certlens" target="_blank" rel="noopener">GitHub &amp; CLI</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>Offline X.509 SSL/TLS Certificate, Chain &amp; CSR Auditor</h1>
+      <p>Paste PEM certificates, fullchains, or CSRs to inspect SANs, expiry countdowns, chain ordering, and fingerprints locally in JavaScript. Optionally paste a private key to verify modulus/public-key match strictly in-browser via WebCrypto — zero bytes leave your machine.</p>
+    </section>
+
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div class="card-hd">
+            <span>1. Certificate / Fullchain / CSR (PEM)</span>
+            <div class="toolbar">
+              <button id="btnDemo">Load Demo Cert</button>
+              <button id="btnClear">Clear</button>
+              <button class="pri" id="btnRun">Analyze</button>
+            </div>
+          </div>
+          <div class="card-bd">
+            <textarea id="pemInput" rows="13" spellcheck="false" placeholder="Paste -----BEGIN CERTIFICATE----- (single or fullchain) or -----BEGIN CERTIFICATE REQUEST-----"></textarea>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <span>2. Optional Private Key (Local Modulus Match Only)</span>
+            <span style="font-size:0.76rem;color:var(--ok);">Never transmitted · WebCrypto local hash</span>
+          </div>
+          <div class="card-bd">
+            <textarea id="keyInput" rows="6" spellcheck="false" placeholder="Optional: paste RSA or EC private key PEM to verify whether it matches the leaf certificate or CSR above..."></textarea>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <span>Generated OpenSSL Troubleshooting Commands</span>
+            <button id="btnCopyCmd">Copy Commands</button>
+          </div>
+          <div class="card-bd">
+            <pre id="opensslOut"></pre>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-hd">
+            <span>Security &amp; Chain Audit</span>
+            <span id="summaryPill" class="pill">Ready</span>
+          </div>
+          <div class="card-bd" id="auditOut">
+            <div style="color:var(--muted);font-size:0.86rem;">Paste a PEM certificate or CSR on the left to inspect.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <span>Decoded Certificates &amp; CSRs</span>
+            <button id="btnCopyJson">Copy JSON</button>
+          </div>
+          <div class="card-bd" id="detailsOut"></div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <div>CertLens · MIT Open Source · Runs 100% locally via ASN.1 DER decoder + WebCrypto.</div>
+      <div>Need CI directory scanning &amp; expiry exit-code gates? Use <code>node cli.mjs ./certs/ --warn-days 30 --fail-on-error</code> from <a href="https://github.com/ranxiang116-cmyk/certlens" target="_blank" rel="noopener">GitHub</a>.</div>
+    </footer>
+  </main>
+
+  <script type="module">
+    import { analyzePemBundle } from './engine.js';
+
+    const DEMO_CERT = `-----BEGIN CERTIFICATE-----
+MIIDmzCCAoOgAwIBAgIUJPhynBpnOtSr+NwkWT89mgJIy1gwDQYJKoZIhvcNAQEL
+BQAwQDEZMBcGA1UEAwwQYXBpLmNlcnRsZW5zLmRldjEWMBQGA1UECgwNQ2VydExl
+bnMgRGVtbzELMAkGA1UEBhMCVVMwHhcNMjYxMjE4MTI0NjAyWhcNMjcwMzE4MTI0
+NjAyWjBAMRkwFwYDVQQDDBBhcGkuY2VydGxlbnMuZGV2MRYwFAYDVQQKDA1DZXJ0
+TGVucyBEZW1vMQswCQYDVQQGEwJVUzCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
+AQoCggEBALsiOkomKvKFLUydlb7P3C91hx7GOeDSOtZhT6MilBUwzAC8dAaUpmD5
+rIO86zwYIEPclkSX98DMN6MxyR5Qx7VXax2qvz3Cn4G6oLpWR+MXiKbRpG/PmJOK
+Lx3datRR3XmNwSsFgUIE3Ez+1PrPQxEGnOx1f2lYzhnA2Zx3BJjammFIZaiWCNks
+KidYBEKErNKA58IhD2OPjrMQZutb3A+kGpfqR/YAmsjrW5BqSpPxXE+mNfnAVVK5
+09noVmdOUNO+t8IZ8Gew3YURcyrCDEUrZJjnF3loL/1tvRxJ+trquRZmK7nM2zCr
+NN1XYt/vnmwvl0IgzM7BcQ8jz103sy0CAwEAAaOBjDCBiTAdBgNVHQ4EFgQU09GY
+bB61vKs2YzmqftkJz/6vyakwCQYDVR0TBAIwADALBgNVHQ8EBAMCBaAwHQYDVR0l
+BBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMDEGA1UdEQQqMCiCEGFwaS5jZXJ0bGVu
+cy5kZXaCDiouY2VydGxlbnMuZGV2hwTAAAIKMA0GCSqGSIb3DQEBCwUAA4IBAQBG
+lignXZU5RTqEK7d/ZrK0SH1mB/cZv+QviUDmX2yEgrA/7SHbmaQcO91Ht3Mo05+X
+LgS42OSdrmBFPKig7fwbMu+5QKGzY5JkG7rduSIXZnkfrU3ibVP1AML+p+IN1ugf
+sA7qVYaobVtJZZP4H4nx3Ndm9XHDQuZvLabfoWMwvNib/4FPpl1VmKTtqrrTTtzc
+VZz/i5sLosf2Uv5sKgrH1JGGqmipDdggD0WSKCNOIcBOji+FUvXFq2YsAxJ9rgm8
+CrLC3wIRbORP0m0C3We+G7YjtDh0tNiyOSPdQ1n6prNLzt31PDkliKy6C0qVmiS7
+rX2xQA53i7bAiZt50ctt
+-----END CERTIFICATE-----`;
+
+    const pemInput = document.getElementById('pemInput');
+    const keyInput = document.getElementById('keyInput');
+    const auditOut = document.getElementById('auditOut');
+    const detailsOut = document.getElementById('detailsOut');
+    const opensslOut = document.getElementById('opensslOut');
+    const summaryPill = document.getElementById('summaryPill');
+    let lastResult = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    async function render() {
+      try {
+        const res = await analyzePemBundle(pemInput.value, keyInput.value);
+        lastResult = res;
+        opensslOut.textContent = res.opensslCommands;
+
+        if (res.certs.length === 0 && res.csrs.length === 0) {
+          summaryPill.className = 'pill';
+          summaryPill.textContent = 'No PEM Found';
+          auditOut.innerHTML = '<div style="color:var(--muted);font-size:0.86rem;">No valid CERTIFICATE or CERTIFICATE REQUEST PEM block detected yet.</div>';
+          detailsOut.innerHTML = '';
+          return;
+        }
+
+        const crits = res.findings.filter((f) => f.severity === 'CRITICAL').length;
+        const warns = res.findings.filter((f) => f.severity === 'WARNING').length;
+        if (crits > 0) {
+          summaryPill.className = 'pill crit';
+          summaryPill.textContent = `${crits} Critical · ${warns} Warning`;
+        } else if (warns > 0) {
+          summaryPill.className = 'pill warn';
+          summaryPill.textContent = `${warns} Warning`;
+        } else {
+          summaryPill.className = 'pill ok';
+          summaryPill.textContent = 'Healthy';
+        }
+
+        if (res.findings.length === 0) {
+          auditOut.innerHTML = '<div class="finding OK"><span class="sev">OK</span>No expiry, chain, signature, or key-size issues detected.</div>';
+        } else {
+          auditOut.innerHTML = res.findings.map((f) => (
+            `<div class="finding ${esc(f.severity)}"><span class="sev">${esc(f.severity)}</span><span>${esc(f.message)}</span></div>`
+          )).join('');
+        }
+
+        const parts = [];
+        res.certs.forEach((c, i) => {
+          const daysClass = c.isExpired || c.daysRemaining <= 7 ? 'crit' : (c.daysRemaining <= 30 ? 'warn' : 'ok');
+          const daysText = c.isExpired ? `EXPIRED (${Math.abs(c.daysRemaining)}d ago)` : `${c.daysRemaining}d left`;
+          const sansHtml = c.extensions.sans.length
+            ? c.extensions.sans.map((s) => `<span class="pill">${esc(s.type)}: ${esc(s.value)}</span>`).join('')
+            : '<span style="color:var(--muted)">None</span>';
+          parts.push(`
+            <div class="cert-box">
+              <div class="cert-title">
+                <span>Certificate #${i + 1}: ${esc(c.subject.cn || c.subject.str)}</span>
+                <span class="pill ${daysClass}">${esc(daysText)}</span>
+              </div>
+              <div class="kv">
+                <div class="k">Subject</div><div class="v">${esc(c.subject.str)}</div>
+                <div class="k">Issuer</div><div class="v">${esc(c.issuer.str)}</div>
+                <div class="k">Validity</div><div class="v">${esc(c.notBefore)} → ${esc(c.notAfter)} (${c.totalValidityDays}d)</div>
+                <div class="k">Public Key</div><div class="v">${esc(c.publicKey.detail)}</div>
+                <div class="k">Signature Alg</div><div class="v">${esc(c.signatureAlgorithm)}</div>
+                <div class="k">Serial (Hex)</div><div class="v">${esc(c.serialHex)}</div>
+                <div class="k">SANs (${c.extensions.sans.length})</div><div>${sansHtml}</div>
+                <div class="k">Constraints / EKU</div><div class="v">CA:${c.extensions.basicConstraints ? String(c.extensions.basicConstraints.isCA) : 'unset'} · ${esc(c.extensions.extKeyUsage.join(', ') || '-')}</div>
+                <div class="k">SHA-256</div><div class="v">${esc(c.fingerprints.sha256)}</div>
+                <div class="k">Key Match Hash</div><div class="v">${esc(c.publicKey.matchHash)}</div>
+              </div>
+            </div>
+          `);
+        });
+
+        res.csrs.forEach((csr, i) => {
+          const sansHtml = csr.extensions.sans.length
+            ? csr.extensions.sans.map((s) => `<span class="pill">${esc(s.type)}: ${esc(s.value)}</span>`).join('')
+            : '<span style="color:var(--muted)">None</span>';
+          parts.push(`
+            <div class="cert-box">
+              <div class="cert-title">
+                <span>CSR #${i + 1}: ${esc(csr.subject.cn || csr.subject.str)}</span>
+                <span class="pill">CSR v${csr.version}</span>
+              </div>
+              <div class="kv">
+                <div class="k">Subject</div><div class="v">${esc(csr.subject.str)}</div>
+                <div class="k">Public Key</div><div class="v">${esc(csr.publicKey.detail)}</div>
+                <div class="k">Signature Alg</div><div class="v">${esc(csr.signatureAlgorithm)}</div>
+                <div class="k">Requested SANs</div><div>${sansHtml}</div>
+                <div class="k">Key Match Hash</div><div class="v">${esc(csr.publicKey.matchHash)}</div>
+              </div>
+            </div>
+          `);
+        });
+
+        detailsOut.innerHTML = parts.join('');
+      } catch (err) {
+        summaryPill.className = 'pill crit';
+        summaryPill.textContent = 'Parse Error';
+        auditOut.innerHTML = `<div class="finding CRITICAL"><span class="sev">ERROR</span>${esc(err.message)}</div>`;
+      }
+    }
+
+    document.getElementById('btnDemo').onclick = () => { pemInput.value = DEMO_CERT; keyInput.value = ''; render(); };
+    document.getElementById('btnClear').onclick = () => { pemInput.value = ''; keyInput.value = ''; render(); };
+    document.getElementById('btnRun').onclick = render;
+    pemInput.addEventListener('input', render);
+    keyInput.addEventListener('input', render);
+
+    document.getElementById('btnCopyCmd').onclick = () => navigator.clipboard?.writeText(opensslOut.textContent);
+    document.getElementById('btnCopyJson').onclick = () => lastResult && navigator.clipboard?.writeText(JSON.stringify(lastResult, null, 2));
+
+    pemInput.value = DEMO_CERT;
+    render();
+  </script>
+</body>
+</html>
